@@ -1,0 +1,8 @@
+displayName: botex deny
+type: middleware
+import: github.com/LOUISINTERNET/traefik-botex-deny
+summary: Refuses clients that are listed as files in a directory with status 429, without a reload.
+
+testData:
+  dir: /botex-deny
+  forwardedHops: 0
