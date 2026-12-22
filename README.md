@@ -24,6 +24,13 @@ missing or empty, nobody is refused.
 
 `/robots.txt` is always answered: search engines take a 429 for it as a sign to stop crawling the whole site.
 
+A file whose modification time lies in the future is taken to end then: the client is told how many seconds are
+left (`Retry-After`). It is only told: whoever created the file has to remove it.
+
+```sh
+touch -d '+15 minutes' /var/lib/botex-deny/traefik/203.0.113.9   # Retry-After: 900, then 899, ...
+```
+
 ## Configuration
 
 Install configuration, and the directory mounted into Traefik's container:

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestClientKey(t *testing.T) {
@@ -70,6 +71,17 @@ func TestDeny(t *testing.T) {
 	want("another client", http.StatusOK, "/", other)
 	if got := get("/", listed).Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control %q", got)
+	}
+	// the time of the file: one to come is the end of the block, any other says nothing
+	if got := get("/", listed).Header().Get("Retry-After"); got != "" {
+		t.Errorf("Retry-After %q for a file of just now", got)
+	}
+	end := time.Now().Add(10 * time.Minute)
+	if err := os.Chtimes(file, end, end); err != nil {
+		t.Fatal(err)
+	}
+	if got := get("/", listed).Header().Get("Retry-After"); got != "600" && got != "599" {
+		t.Errorf("Retry-After %q ten minutes before the end", got)
 	}
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)

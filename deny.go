@@ -15,7 +15,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Config is what the middleware is given in Traefik's configuration.
@@ -51,22 +53,30 @@ func New(_ context.Context, next http.Handler, config *Config, name string) (htt
 
 func (d *Deny) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// a refused robots.txt has search engines leave the whole site alone, not this client only
-	if r.URL.Path != "/robots.txt" && d.listed(r) {
+	if until, listed := d.listed(r); listed && r.URL.Path != "/robots.txt" {
 		// a refusal is meant for this client alone: no proxy or CDN may keep it for others
 		w.Header().Set("Cache-Control", "no-store")
+		// a time to come is when the client is taken off the list; other files just have the time they were made
+		if left := time.Until(until); left > 0 {
+			w.Header().Set("Retry-After", strconv.FormatInt(int64((left+time.Second-1)/time.Second), 10))
+		}
 		http.Error(w, http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests)
 		return
 	}
 	d.next.ServeHTTP(w, r)
 }
 
-func (d *Deny) listed(r *http.Request) bool {
+// listed tells whether the client of a request is listed, and the modification time of its file.
+func (d *Deny) listed(r *http.Request) (time.Time, bool) {
 	key := Key(Client(r.Header.Get("X-Forwarded-For"), r.RemoteAddr, d.hops))
 	if key == "" {
-		return false
+		return time.Time{}, false
 	}
 	st, err := os.Stat(filepath.Join(d.dir, key))
-	return err == nil && !st.IsDir()
+	if err != nil || st.IsDir() {
+		return time.Time{}, false
+	}
+	return st.ModTime(), true
 }
 
 // Client is the client of a request: in X-Forwarded-For the address before the ones that the proxies added,
